@@ -3,42 +3,47 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>将棋ローグライク 試作品 v0.1</title>
+<title>将棋ローグライク 試作品 v0.2</title>
 <style>
   :root {
-    --bg: #1e1b18;
-    --panel: #2c2621;
+    --bg: #1c1917;
+    --panel: #2b2520;
     --board-bg: #dcb376;
+    --board-enemy-zone: #d6a468;
     --board-line: #6b4c2a;
     --text: #f5efe6;
     --accent: #e09f3e;
-    --danger: #d94e4e;
+    --danger: #e55353;
     --heal: #4caf50;
+    --promoted: #b71c1c;
   }
   * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; padding: 12px;
+    margin: 0; padding: 10px;
     background: var(--bg); color: var(--text);
     font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
     display: flex; flex-direction: column; align-items: center;
     min-height: 100vh;
   }
+
   .header {
     width: 100%; max-width: 380px;
     display: flex; justify-content: space-between; align-items: center;
-    background: var(--panel); padding: 10px 14px; border-radius: 10px;
-    margin-bottom: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    background: var(--panel); padding: 8px 12px; border-radius: 10px;
+    margin-bottom: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    font-size: 13px; font-weight: bold;
   }
-  .stat { font-size: 14px; font-weight: bold; }
-  .hp { color: #ff8a80; }
-  .cost { color: #ffd54f; font-size: 16px; }
-  .turn { color: #b0bec5; font-size: 13px; }
+  .hp-p { color: #81c784; }
+  .hp-e { color: #ff8a80; }
+  .cost { color: #ffd54f; font-size: 15px; }
+  .turn { color: #b0bec5; font-size: 12px; }
 
-  .info-bar {
-    width: 100%; max-width: 380px; min-height: 44px;
-    background: var(--panel); padding: 8px 12px; border-radius: 8px;
-    margin-bottom: 10px; font-size: 13px; line-height: 1.4;
+  .log-bar {
+    width: 100%; max-width: 380px; min-height: 38px;
+    background: var(--panel); padding: 6px 10px; border-radius: 8px;
+    margin-bottom: 8px; font-size: 12px; line-height: 1.4;
     display: flex; align-items: center; justify-content: center; text-align: center;
+    color: #e0d6cc;
   }
 
   .board {
@@ -53,200 +58,456 @@
     position: relative; display: flex; align-items: center; justify-content: center;
     cursor: pointer;
   }
-  .cell.selected { background: rgba(255, 235, 59, 0.45); }
+  .cell.enemy-zone { background: var(--board-enemy-zone); }
+  .cell.enemy-zone-border { border-bottom: 2px dashed rgba(183, 28, 28, 0.55); }
+  .cell.selected { background: rgba(255, 235, 59, 0.5) !important; }
   .cell.movable::after {
-    content: ""; width: 32%; height: 32%; border-radius: 50%;
-    background: rgba(76, 175, 80, 0.7); position: absolute; pointer-events: none;
+    content: ""; width: 30%; height: 30%; border-radius: 50%;
+    background: rgba(76, 175, 80, 0.75); position: absolute; pointer-events: none; z-index: 3;
   }
-  .cell.attackable { background: rgba(217, 78, 78, 0.35); }
+  .cell.attackable { background: rgba(229, 83, 83, 0.4) !important; }
   .cell.attackable::after {
-    content: ""; width: 84%; height: 84%; border: 3px solid var(--danger);
-    border-radius: 6px; position: absolute; pointer-events: none;
+    content: ""; width: 86%; height: 86%; border: 3px solid var(--danger);
+    border-radius: 6px; position: absolute; pointer-events: none; z-index: 3;
   }
 
   .piece {
-    width: 82%; height: 86%;
+    width: 84%; height: 88%;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-weight: bold; position: relative; border-radius: 4px;
-    transition: transform 0.12s;
   }
   .piece.player {
     background: #f6e3ba; color: #222;
-    border: 2px solid #8c6239; border-bottom-width: 4px;
-    clip-path: polygon(50% 0%, 92% 18%, 100% 100%, 0% 100%, 8% 18%);
+    border: 2px solid #8c6239; border-bottom-width: 3px;
+    clip-path: polygon(50% 0%, 92% 16%, 100% 100%, 0% 100%, 8% 16%);
   }
-  .piece.castle {
+  .piece.player.promoted {
+    color: var(--promoted);
+    border-color: #a93226;
+  }
+  .piece.castle-p {
     background: #ffe082; color: #5d4037;
-    border: 2px solid #bf360c; border-radius: 6px; clip-path: none;
+    border: 2px solid #ef6c00; border-radius: 6px; clip-path: none;
   }
   .piece.enemy {
     background: #3e2723; color: #ffccbc;
-    border: 2px solid #d84315; border-top-width: 4px;
-    clip-path: polygon(0% 0%, 100% 0%, 92% 82%, 50% 100%, 8% 82%);
+    border: 2px solid #d84315; border-top-width: 3px;
+    clip-path: polygon(0% 0%, 100% 0%, 92% 84%, 50% 100%, 8% 84%);
   }
-  .piece.acted { opacity: 0.48; filter: grayscale(40%); }
+  .piece.castle-e {
+    background: #4a148c; color: #f3e5f5;
+    border: 2px solid #e040fb; border-radius: 6px; clip-path: none;
+  }
+  .piece.acted { opacity: 0.45; filter: grayscale(45%); }
 
-  .piece-name { font-size: 20px; line-height: 1; margin-top: 2px; }
-  .piece-sub { font-size: 9px; margin-top: 2px; opacity: 0.9; }
-  .piece.enemy .piece-name { margin-top: -2px; }
+  .piece-name { font-size: 18px; line-height: 1; margin-top: 2px; }
+  .piece-stats {
+    font-size: 10px; line-height: 1; margin-top: 3px;
+    background: rgba(0,0,0,0.65); color: #fff;
+    padding: 1px 4px; border-radius: 4px; letter-spacing: 0.5px;
+  }
+  .st-atk { color: #ff8a80; }
+  .st-hp { color: #81c784; }
 
   .badge-count {
-    position: absolute; top: 2px; right: 2px;
-    width: 20px; height: 20px; border-radius: 50%;
+    position: absolute; top: 1px; right: 1px;
+    width: 19px; height: 19px; border-radius: 50%;
     background: #455a64; color: #fff; font-size: 11px; font-weight: bold;
     display: flex; align-items: center; justify-content: center;
-    border: 1.5px solid #fff; z-index: 2;
+    border: 1.5px solid #fff; z-index: 4;
   }
   .badge-count.urgent { background: var(--danger); animation: pulse 1s infinite; }
 
   .badge-cost {
-    position: absolute; bottom: 2px; left: 2px;
-    width: 17px; height: 17px; border-radius: 50%;
+    position: absolute; top: 1px; left: 1px;
+    width: 16px; height: 16px; border-radius: 50%;
     background: #1565c0; color: #fff; font-size: 10px; font-weight: bold;
     display: flex; align-items: center; justify-content: center;
-    z-index: 2;
+    z-index: 4;
+  }
+  .badge-shield {
+    position: absolute; top: 1px; left: 1px;
+    font-size: 11px; z-index: 4;
   }
 
   @keyframes pulse {
     0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.18); }
+    50% { transform: scale(1.16); }
   }
 
   .controls {
-    width: 100%; max-width: 360px; margin-top: 14px;
-    display: flex; gap: 10px;
+    width: 100%; max-width: 360px; margin-top: 10px;
+    display: flex; gap: 8px;
   }
   button {
-    flex: 1; padding: 13px; border: none; border-radius: 8px;
-    font-size: 15px; font-weight: bold; cursor: pointer;
+    padding: 11px; border: none; border-radius: 8px;
+    font-size: 14px; font-weight: bold; cursor: pointer;
     box-shadow: 0 3px 0 rgba(0,0,0,0.35);
   }
   button:active { transform: translateY(2px); box-shadow: none; }
-  .btn-end { background: var(--accent); color: #1e1b18; }
-  .btn-reset { background: #546e7a; color: #fff; flex: 0.45; }
+  .btn-end { flex: 1; background: var(--accent); color: #1c1917; }
+  .btn-reset { flex: 0.4; background: #546e7a; color: #fff; }
 
-  .legend {
-    width: 100%; max-width: 360px; margin-top: 12px;
-    font-size: 11px; color: #bdbdbd; line-height: 1.5;
-    background: rgba(255,255,255,0.04); padding: 8px 10px; border-radius: 6px;
+  /* 盤面下のステータス表示パネル */
+  .status-panel {
+    width: 100%; max-width: 360px; margin-top: 10px;
+    background: var(--panel); border: 1px solid #4a3f35;
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 12px; line-height: 1.5;
+    min-height: 120px;
   }
+  .status-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #4a3f35; padding-bottom: 6px; margin-bottom: 6px;
+  }
+  .status-title { font-size: 15px; font-weight: bold; color: #ffe082; }
+  .status-title.preview { color: #ff8a80; }
+  .status-tag {
+    font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    background: #455a64; color: #fff; margin-left: 6px;
+  }
+  .status-tag.preview-tag { background: #c62828; }
+  .btn-promote-view {
+    background: #8e24aa; color: #fff; font-size: 11px;
+    padding: 5px 9px; border-radius: 6px; box-shadow: none;
+  }
+  .status-grid {
+    display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px;
+    font-weight: bold; font-size: 12px;
+  }
+  .status-desc { color: #d7ccc8; font-size: 12px; }
+
+  /* 成り選択モーダル */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+    padding: 16px;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal-box {
+    width: 100%; max-width: 320px; background: #2c2621;
+    border: 2px solid var(--accent); border-radius: 12px;
+    padding: 16px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+  }
+  .modal-title { font-size: 16px; font-weight: bold; color: #ffe082; margin-bottom: 10px; }
+  .modal-body { font-size: 12px; text-align: left; background: rgba(0,0,0,0.25); padding: 10px; border-radius: 8px; margin-bottom: 14px; line-height: 1.5; }
+  .modal-actions { display: flex; gap: 10px; }
+  .btn-yes { flex: 1; background: #c62828; color: #fff; }
+  .btn-no { flex: 1; background: #546e7a; color: #fff; }
 </style>
 </head>
 <body>
 
 <div class="header">
-  <div class="stat hp">🏯 王城HP: <span id="hp">20</span>/20</div>
-  <div class="stat cost">⚡ コスト: <span id="cost">3</span>/3</div>
-  <div class="stat turn">Turn <span id="turn">1</span></div>
+  <div class="hp-p">🏯味方城: <span id="hpP">10</span>/10</div>
+  <div class="hp-e">👹敵城: <span id="hpE">3</span>/3</div>
+  <div class="cost">⚡<span id="cost">3</span>/3</div>
+  <div class="turn">T<span id="turn">1</span></div>
 </div>
 
-<div class="info-bar" id="info">味方の駒をタップして動かしてください</div>
+<div class="log-bar" id="logBar">駒をタップすると盤面下にステータスが表示されます</div>
 
 <div class="board" id="board"></div>
 
 <div class="controls">
-  <button class="btn-end" id="btnEnd" onclick="endPlayerTurn()">ターン終了（敵の番へ）</button>
+  <button class="btn-end" onclick="endPlayerTurn()">ターン終了（敵の番へ）</button>
   <button class="btn-reset" onclick="initGame()">リセット</button>
 </div>
 
-<div class="legend">
-  <b>味方：</b> 歩(ｺｽﾄ1) / 癒(ｺｽﾄ1・撃破で王城+2) / 銀(ｺｽﾄ1・敵を1ﾏｽ押出) / 角(ｺｽﾄ2)<br>
-  <b>敵：</b> 兵(ｶｳﾝﾄ1・前進/最下段で王城3ﾀﾞﾒ) / 弓(ｶｳﾝﾄ2・縦一直線に4ﾀﾞﾒ)
+<div class="status-panel" id="statusPanel">
+  <div style="color:#9e9e9e; text-align:center; padding-top:34px;">
+    盤面の駒をタップすると、ここに詳細ステータスが表示されます
+  </div>
+</div>
+
+<!-- 成り確認モーダル -->
+<div class="modal-overlay" id="promoteModal">
+  <div class="modal-box">
+    <div class="modal-title">✨ 駒が成れます！</div>
+    <div class="modal-body" id="promoteModalBody"></div>
+    <div class="modal-actions">
+      <button class="btn-yes" onclick="confirmPromotion(true)">成る</button>
+      <button class="btn-no" onclick="confirmPromotion(false)">成らない</button>
+    </div>
+  </div>
 </div>
 
 <script>
 const SIZE = 5;
+const ENEMY_ZONE_MAX_ROW = 1; // 5×5では奥2列（row 0, 1）が敵陣地
+
+// 味方駒マスターデータ（管理シート準拠）
+const PLAYER_DEFS = {
+  'P-00': {
+    id: 'P-00', name: '王城', short: '城', rarity: '固定', cost: 0, atk: 0, maxHp: 10,
+    moveType: 'none', moveText: '移動不可・攻撃不可',
+    effectText: '自軍の拠点。妨害無効。破壊されるか、王城以外の味方駒が全滅すると敗北。',
+    promoteTo: null, isCastle: true
+  },
+  'P-01-00': {
+    id: 'P-01-00', name: '歩兵', short: '歩', rarity: '初期', cost: 1, atk: 1, maxHp: 1,
+    moveType: 'pawn', moveText: '前1マス',
+    effectText: 'なし', promoteTo: 'P-01-01'
+  },
+  'P-01-01': {
+    id: 'P-01-01', name: 'と金', short: 'と', rarity: '成り', cost: 1, atk: 2, maxHp: 2,
+    moveType: 'gold', moveText: '前・横・斜め前・後ろ1マス',
+    effectText: 'なし', promoteTo: null, isPromoted: true
+  },
+  'P-02-00': {
+    id: 'P-02-00', name: '癒しの歩', short: '癒', rarity: 'コモン', cost: 1, atk: 1, maxHp: 2,
+    moveType: 'pawn', moveText: '前1マス',
+    effectText: '移動時または敵撃破時に王城HPを2回復（最大10まで）', promoteTo: 'P-02-01', healAmt: 2
+  },
+  'P-02-01': {
+    id: 'P-02-01', name: '癒しのと金', short: '癒と', rarity: '成り', cost: 1, atk: 2, maxHp: 3,
+    moveType: 'gold', moveText: '前・横・斜め前・後ろ1マス',
+    effectText: '移動時または敵撃破時に王城HPを4回復（最大10まで）', promoteTo: null, isPromoted: true, healAmt: 4
+  },
+  'P-03-00': {
+    id: 'P-03-00', name: '銀将', short: '銀', rarity: 'コモン', cost: 1, atk: 1, maxHp: 2,
+    moveType: 'silver', moveText: '前・斜め4方向1マス',
+    effectText: '攻撃時、敵を1マス後ろにノックバック（盤外落下で即撃破・王城無効）', promoteTo: 'P-03-01', knockback: 1
+  },
+  'P-03-01': {
+    id: 'P-03-01', name: '成銀', short: '全', rarity: '成り', cost: 1, atk: 2, maxHp: 3,
+    moveType: 'gold', moveText: '前・横・斜め前・後ろ1マス',
+    effectText: '攻撃時、敵を1マス後ろにノックバック（盤外落下で即撃破・王城無効）', promoteTo: null, isPromoted: true, knockback: 1
+  },
+  'P-04-00': {
+    id: 'P-04-00', name: '金将', short: '金', rarity: 'アンコモン', cost: 2, atk: 2, maxHp: 3,
+    moveType: 'gold', moveText: '前・横・斜め前・後ろ1マス',
+    effectText: '隣接する味方の受けるダメージを1軽減。成り不可。', promoteTo: null, defAura: 1
+  },
+  'P-05-00': {
+    id: 'P-05-00', name: '桂馬', short: '桂', rarity: 'アンコモン', cost: 1, atk: 2, maxHp: 1,
+    moveType: 'knight', moveText: '前2・横1（飛び越え）',
+    effectText: '障害物や敵を飛び越えて奇襲可能', promoteTo: 'P-05-01'
+  },
+  'P-05-01': {
+    id: 'P-05-01', name: '成桂', short: '圭', rarity: '成り', cost: 1, atk: 3, maxHp: 2,
+    moveType: 'gold', moveText: '前・横・斜め前・後ろ1マス',
+    effectText: '着地時、周囲8マスの敵に1ダメージ', promoteTo: null, isPromoted: true, landAoe: 1
+  },
+  'P-06-00': {
+    id: 'P-06-00', name: '角行', short: '角', rarity: 'レア', cost: 2, atk: 2, maxHp: 2,
+    moveType: 'bishop', moveText: '斜め無限',
+    effectText: '撃破時にもう1行動分のコストを1回復', promoteTo: 'P-06-01', killCostRefund: 1
+  },
+  'P-06-01': {
+    id: 'P-06-01', name: '龍馬', short: '馬', rarity: '成り', cost: 2, atk: 3, maxHp: 3,
+    moveType: 'horse', moveText: '斜め無限＋上下左右1マス',
+    effectText: '撃破時にもう1行動分のコストを1回復', promoteTo: null, isPromoted: true, killCostRefund: 1
+  },
+  'P-09-00': {
+    id: 'P-09-00', name: '修行僧（仮）', short: '修', rarity: 'レア', cost: 1, atk: 1, maxHp: 1,
+    moveType: 'pawn', moveText: '前1マス',
+    effectText: '敵陣地に入ると成れる（複数回成れる駒・全2段階）', promoteTo: 'P-09-01'
+  },
+  'P-09-01': {
+    id: 'P-09-01', name: '熟練僧（仮）', short: '熟', rarity: '成り', cost: 1, atk: 2, maxHp: 2,
+    moveType: 'front3', moveText: '前・斜め前1マス',
+    effectText: '敵陣地内での移動、または敵陣地から出た際に任意で再成り可能', promoteTo: 'P-09-02', isPromoted: true
+  },
+  'P-09-02': {
+    id: 'P-09-02', name: '大僧正（仮）', short: '大', rarity: '成り', cost: 1, atk: 3, maxHp: 3,
+    moveType: 'king', moveText: '周囲8方向1マス',
+    effectText: '移動時、王城HPを1回復（最大10まで）', promoteTo: null, isPromoted: true, healMoveOnly: 1
+  }
+};
+
+// 敵駒マスターデータ（管理シート準拠）
+const ENEMY_DEFS = {
+  'E-00': {
+    id: 'E-00', name: '敵王城', short: '敵城', kind: '固定', atk: 0, maxHp: 3, maxCount: 0, castleDmg: 0,
+    intentText: '移動不可・攻撃不可（妨害無効）',
+    traitText: '破壊するか、王城以外の敵を全滅させると勝利！', isCastle: true
+  },
+  'E-01': {
+    id: 'E-01', name: '突撃歩兵', short: '兵', kind: '通常', atk: 1, maxHp: 1, maxCount: 1, castleDmg: 3,
+    intentText: 'カウント0で前へ1マス前進（味方駒に攻撃1 / 最下段到達・王城攻撃で3ダメ）',
+    traitText: 'なし'
+  },
+  'E-02': {
+    id: 'E-02', name: '弓兵', short: '弓', kind: '通常', atk: 1, maxHp: 1, maxCount: 2, castleDmg: 4,
+    intentText: 'カウント0で縦一直線に遠距離攻撃（先頭の味方駒に1ダメ / 王城へ4ダメ）',
+    traitText: 'なし'
+  },
+  'E-03': {
+    id: 'E-03', name: '重装盾兵', short: '盾', kind: 'エリート', atk: 2, maxHp: 3, maxCount: 2, castleDmg: 6,
+    intentText: 'カウント0で前へ1マス前進（味方駒に攻撃2 / 最下段到達・王城攻撃で6ダメ）',
+    traitText: '破壊耐性（正面からの移動攻撃を無効化）。ノックバック落下や斜め攻撃で突破可能。',
+    frontImmune: true
+  }
+};
+
 let board = [];
-let castleHp = 20;
 let cost = 3;
 let turn = 1;
-let selected = null; // {r, c}
+let selected = null;       // 移動操作用に選択中の味方駒 {r, c}
+let inspected = null;      // 盤面下ステータスに表示中の駒 {r, c}
+let previewDefId = null;   // 「成り駒を表示」でプレビュー中の定義ID
 let movableCells = [];
 let gameOver = false;
+let pendingPromo = null;   // {r, c, nextId}
 
-// 簡易効果音（Web Audio API）
+// 簡易効果音
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function playSound(freq, duration = 0.08, type = 'triangle') {
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-  osc.connect(gain); gain.connect(audioCtx.destination);
-  osc.start(); osc.stop(audioCtx.currentTime + duration);
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+
+function createPlayerPiece(defId) {
+  const d = PLAYER_DEFS[defId];
+  return { team: 'player', defId, hp: d.maxHp, maxHp: d.maxHp, acted: !!d.isCastle };
+}
+
+function createEnemyPiece(defId) {
+  const d = ENEMY_DEFS[defId];
+  return { team: 'enemy', defId, hp: d.maxHp, maxHp: d.maxHp, count: d.maxCount };
 }
 
 function initGame() {
   board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-  castleHp = 20;
   cost = 3;
   turn = 1;
   selected = null;
+  inspected = null;
+  previewDefId = null;
   movableCells = [];
   gameOver = false;
+  pendingPromo = null;
+  document.getElementById('promoteModal').classList.remove('show');
 
-  // 味方配置（5×5：4段目に歩、5段目中央に王城＋テスト用の銀・角）
-  for (let c = 0; c < SIZE; c++) {
-    board[3][c] = {
-      team: 'player', type: c === 2 ? 'heal_pawn' : 'pawn',
-      name: c === 2 ? '癒' : '歩', cost: 1, acted: false
-    };
-  }
-  board[4][1] = { team: 'player', type: 'silver', name: '銀', cost: 1, acted: false };
-  board[4][2] = { team: 'player', type: 'castle', name: '城', cost: 0, acted: true };
-  board[4][3] = { team: 'player', type: 'bishop', name: '角', cost: 2, acted: false };
+  // 味方初期配置（5×5テスト用：4段目に歩・癒しの歩・修行僧、5段目に桂・銀・王城・角・金）
+  board[3][0] = createPlayerPiece('P-01-00'); // 歩兵
+  board[3][1] = createPlayerPiece('P-09-00'); // 修行僧（複数回成りテスト）
+  board[3][2] = createPlayerPiece('P-02-00'); // 癒しの歩
+  board[3][3] = createPlayerPiece('P-01-00'); // 歩兵
+  board[3][4] = createPlayerPiece('P-01-00'); // 歩兵
 
-  // 敵配置（カウントダウン制）
-  board[0][1] = { team: 'enemy', type: 'archer', name: '弓', maxCount: 2, count: 2, dmg: 4 };
-  board[0][3] = { team: 'enemy', type: 'archer', name: '弓', maxCount: 2, count: 2, dmg: 4 };
-  board[1][0] = { team: 'enemy', type: 'grunt', name: '兵', maxCount: 1, count: 1, dmg: 3 };
-  board[1][2] = { team: 'enemy', type: 'grunt', name: '兵', maxCount: 1, count: 1, dmg: 3 };
-  board[1][4] = { team: 'enemy', type: 'grunt', name: '兵', maxCount: 1, count: 1, dmg: 3 };
+  board[4][0] = createPlayerPiece('P-05-00'); // 桂馬
+  board[4][1] = createPlayerPiece('P-03-00'); // 銀将
+  board[4][2] = createPlayerPiece('P-00');    // 味方王城
+  board[4][3] = createPlayerPiece('P-06-00'); // 角行
+  board[4][4] = createPlayerPiece('P-04-00'); // 金将（成り不可・防御オーラ）
 
-  setInfo('味方の駒をタップして動かしてください（1ターンコスト3）');
+  // 敵初期配置（敵王城＋弓兵＋突撃歩兵＋重装盾兵）
+  board[0][1] = createEnemyPiece('E-02'); // 弓兵
+  board[0][2] = createEnemyPiece('E-00'); // 敵王城
+  board[0][3] = createEnemyPiece('E-02'); // 弓兵
+  board[1][0] = createEnemyPiece('E-01'); // 突撃歩兵
+  board[1][2] = createEnemyPiece('E-03'); // 重装盾兵（正面無効）
+  board[1][4] = createEnemyPiece('E-01'); // 突撃歩兵
+
+  setLog('v0.2 試作盤面：駒をタップすると下に詳細と「成り駒を表示」が出ます');
   render();
 }
 
-function setInfo(msg) {
-  document.getElementById('info').textContent = msg;
+function setLog(msg) {
+  document.getElementById('logBar').textContent = msg;
+}
+
+function findCastle(team) {
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const p = board[r][c];
+      if (!p || p.team !== team) continue;
+      const d = team === 'player' ? PLAYER_DEFS[p.defId] : ENEMY_DEFS[p.defId];
+      if (d.isCastle) return { r, c, piece: p };
+    }
+  }
+  return null;
+}
+
+function healPlayerCastle(amount) {
+  const c = findCastle('player');
+  if (!c) return 0;
+  const before = c.piece.hp;
+  c.piece.hp = Math.min(c.piece.maxHp, c.piece.hp + amount);
+  return c.piece.hp - before;
+}
+
+function damagePlayerCastle(amount) {
+  const c = findCastle('player');
+  if (!c) return;
+  c.piece.hp = Math.max(0, c.piece.hp - amount);
+  if (c.piece.hp <= 0) board[c.r][c.c] = null;
+}
+
+function getDefenseBonus(r, c) {
+  // 隣接8マスに防御オーラ持ち（金将）がいるか確認
+  let bonus = 0;
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) {
+        const p = board[nr][nc];
+        if (p && p.team === 'player') {
+          const d = PLAYER_DEFS[p.defId];
+          if (d.defAura) bonus += d.defAura;
+        }
+      }
+    }
+  }
+  return bonus;
 }
 
 function getMoves(r, c, piece) {
+  const d = PLAYER_DEFS[piece.defId];
   const moves = [];
   const inBounds = (nr, nc) => nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE;
   const addStep = (dr, dc) => {
     const nr = r + dr, nc = c + dc;
     if (!inBounds(nr, nc)) return;
-    const target = board[nr][nc];
-    if (!target || target.team === 'enemy') moves.push({ r: nr, c: nc });
+    const t = board[nr][nc];
+    if (!t || t.team === 'enemy') moves.push({ r: nr, c: nc });
   };
-
-  if (piece.type === 'pawn' || piece.type === 'heal_pawn') {
-    addStep(-1, 0);
-  } else if (piece.type === 'silver') {
-    [[-1,0],[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr, dc]) => addStep(dr, dc));
-  } else if (piece.type === 'bishop') {
-    [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr, dc]) => {
+  const addSlide = (dirs) => {
+    dirs.forEach(([dr, dc]) => {
       let nr = r + dr, nc = c + dc;
       while (inBounds(nr, nc)) {
-        const target = board[nr][nc];
-        if (!target) {
+        const t = board[nr][nc];
+        if (!t) {
           moves.push({ r: nr, c: nc });
         } else {
-          if (target.team === 'enemy') moves.push({ r: nr, c: nc });
+          if (t.team === 'enemy') moves.push({ r: nr, c: nc });
           break;
         }
         nr += dr; nc += dc;
       }
     });
+  };
+
+  switch (d.moveType) {
+    case 'pawn': addStep(-1, 0); break;
+    case 'front3': [[-1,0],[-1,-1],[-1,1]].forEach(([dr,dc]) => addStep(dr,dc)); break;
+    case 'silver': [[-1,0],[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr,dc]) => addStep(dr,dc)); break;
+    case 'gold': [[-1,0],[-1,-1],[-1,1],[0,-1],[0,1],[1,0]].forEach(([dr,dc]) => addStep(dr,dc)); break;
+    case 'king': [[-1,0],[-1,-1],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]].forEach(([dr,dc]) => addStep(dr,dc)); break;
+    case 'knight': [[-2,-1],[-2,1]].forEach(([dr,dc]) => addStep(dr,dc)); break;
+    case 'bishop': addSlide([[-1,-1],[-1,1],[1,-1],[1,1]]); break;
+    case 'horse':
+      addSlide([[-1,-1],[-1,1],[1,-1],[1,1]]);
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc]) => addStep(dr,dc));
+      break;
   }
   return moves;
 }
 
 function onCellClick(r, c) {
-  if (gameOver) return;
+  if (gameOver || pendingPromo) return;
   const clicked = board[r][c];
 
   // 移動先をタップした場合
@@ -255,257 +516,59 @@ function onCellClick(r, c) {
     return;
   }
 
-  // 味方駒を選択した場合
-  if (clicked && clicked.team === 'player') {
-    if (clicked.type === 'castle') {
-      setInfo('王城は動かせません。敵から守り抜きましょう！');
-      selected = null; movableCells = []; render(); return;
+  // 駒をタップした場合：盤面下ステータスに表示
+  if (clicked) {
+    inspected = { r, c };
+    previewDefId = null;
+
+    if (clicked.team === 'player') {
+      const d = PLAYER_DEFS[clicked.defId];
+      if (d.isCastle) {
+        selected = null; movableCells = [];
+        setLog('味方王城は移動・攻撃できません。');
+      } else if (clicked.acted) {
+        selected = null; movableCells = [];
+        setLog(`「${d.name}」はこのターン行動済みです。`);
+      } else if (cost < d.cost) {
+        selected = null; movableCells = [];
+        setLog(`コスト不足です（必要:${d.cost} / 残り:${cost}）`);
+      } else {
+        selected = { r, c };
+        movableCells = getMoves(r, c, clicked);
+        setLog(`「${d.name}」を選択中（コスト${d.cost}）。移動先をタップしてください。`);
+        playSound(520, 0.05);
+      }
+    } else {
+      selected = null; movableCells = [];
+      const ed = ENEMY_DEFS[clicked.defId];
+      setLog(`敵「${ed.name}」を確認中`);
     }
-    if (clicked.acted) {
-      setInfo(`この「${clicked.name}」はこのターンすでに動かしました。`);
-      selected = null; movableCells = []; render(); return;
-    }
-    if (cost < clicked.cost) {
-      setInfo(`コストが足りません（必要: ${clicked.cost} / 残り: ${cost}）`);
-      selected = null; movableCells = []; render(); return;
-    }
-    selected = { r, c };
-    movableCells = getMoves(r, c, clicked);
-    setInfo(`「${clicked.name}」を選択中（コスト${clicked.cost}）。緑のマスへ移動できます。`);
-    playSound(520, 0.05);
     render();
     return;
   }
 
-  // 敵駒をタップして情報確認
-  if (clicked && clicked.team === 'enemy') {
-    const intent = clicked.type === 'grunt'
-      ? `前へ1マス前進（最下段で王城に${clicked.dmg}ダメ）`
-      : `縦一直線に射撃（先頭の駒か王城に${clicked.dmg}ダメ）`;
-    setInfo(`敵「${clicked.name}」残りカウント${clicked.count}：${intent}`);
-    selected = null; movableCells = []; render(); return;
-  }
-
-  selected = null; movableCells = []; render();
+  // 空きマスをタップ
+  selected = null; movableCells = [];
+  render();
 }
 
 function executePlayerMove(fr, fc, tr, tc) {
   const piece = board[fr][fc];
+  const d = PLAYER_DEFS[piece.defId];
   const target = board[tr][tc];
 
-  cost -= piece.cost;
+  cost -= d.cost;
   piece.acted = true;
 
-  let msg = `「${piece.name}」を動かしました。`;
+  let moved = false;
+  let killed = false;
+  let logs = [];
 
   if (target && target.team === 'enemy') {
-    // 銀将のノックバック効果（後ろに空きがあれば押し出し、盤外なら即撃破）
-    if (piece.type === 'silver') {
-      const pushR = tr - 1;
-      if (pushR < 0) {
-        board[tr][tc] = piece;
-        board[fr][fc] = null;
-        msg = `「銀」の押し出しで敵「${target.name}」を盤外へ吹き飛ばした！`;
-        playSound(240, 0.14, 'sawtooth');
-      } else if (!board[pushR][tc]) {
-        board[pushR][tc] = target;
-        board[tr][tc] = piece;
-        board[fr][fc] = null;
-        msg = `「銀」が敵「${target.name}」を後ろへ1マス押し出した！`;
-        playSound(300, 0.1, 'square');
-      } else {
-        board[tr][tc] = piece;
-        board[fr][fc] = null;
-        msg = `「銀」で敵「${target.name}」を撃破！`;
-        playSound(220, 0.12, 'sawtooth');
-      }
+    const ed = ENEMY_DEFS[target.defId];
+    // 正面無効チェック（重装盾兵など：移動元が敵の真下にある場合）
+    const isFromFront = (fr > tr && fc === tc);
+    if (ed.frontImmune && isFromFront) {
+      logs.push(`敵「${ed.name}」の破壊耐性！正面からの攻撃は無効！`);
+      playSound(140, 0.1, 'square');
     } else {
-      board[tr][tc] = piece;
-      board[fr][fc] = null;
-      msg = `「${piece.name}」で敵「${target.name}」を撃破！`;
-      if (piece.type === 'heal_pawn') {
-        castleHp = Math.min(20, castleHp + 2);
-        msg += ' 王城HPが2回復！';
-        playSound(680, 0.15, 'sine');
-      } else {
-        playSound(220, 0.12, 'sawtooth');
-      }
-    }
-  } else {
-    board[tr][tc] = piece;
-    board[fr][fc] = null;
-    playSound(400, 0.06);
-  }
-
-  selected = null;
-  movableCells = [];
-  setInfo(msg);
-  checkWinLose();
-  render();
-}
-
-function endPlayerTurn() {
-  if (gameOver) return;
-  selected = null;
-  movableCells = [];
-
-  // 敵リストを下の行から順に取得（前進時にぶつかりにくくするため）
-  const enemies = [];
-  for (let r = SIZE - 1; r >= 0; r--) {
-    for (let c = 0; c < SIZE; c++) {
-      if (board[r][c] && board[r][c].team === 'enemy') {
-        enemies.push({ r, c, piece: board[r][c] });
-      }
-    }
-  }
-
-  let logs = [];
-  for (const e of enemies) {
-    // すでに移動等で消えていないか確認
-    if (board[e.r][e.c] !== e.piece) continue;
-    e.piece.count -= 1;
-
-    if (e.piece.count <= 0) {
-      if (e.piece.type === 'grunt') {
-        const nr = e.r + 1;
-        if (nr >= SIZE) {
-          castleHp -= e.piece.dmg;
-          logs.push(`兵が王城に${e.piece.dmg}ダメージ！`);
-        } else if (!board[nr][e.c]) {
-          board[nr][e.c] = e.piece;
-          board[e.r][e.c] = null;
-          logs.push(`兵が前進`);
-        } else if (board[nr][e.c].team === 'player') {
-          if (board[nr][e.c].type === 'castle') {
-            castleHp -= e.piece.dmg;
-            logs.push(`兵が王城に${e.piece.dmg}ダメージ！`);
-          } else {
-            logs.push(`兵が味方「${board[nr][e.c].name}」を撃破！`);
-            board[nr][e.c] = e.piece;
-            board[e.r][e.c] = null;
-          }
-        }
-      } else if (e.piece.type === 'archer') {
-        let hit = false;
-        for (let rr = e.r + 1; rr < SIZE; rr++) {
-          const target = board[rr][e.c];
-          if (target && target.team === 'player') {
-            if (target.type === 'castle') {
-              castleHp -= e.piece.dmg;
-              logs.push(`弓が王城に${e.piece.dmg}ダメージ！`);
-            } else {
-              logs.push(`弓が味方「${target.name}」を射抜いた！`);
-              board[rr][e.c] = null;
-            }
-            hit = true;
-            break;
-          }
-        }
-        if (!hit) {
-          castleHp -= e.piece.dmg;
-          logs.push(`弓が王城に${e.piece.dmg}ダメージ！`);
-        }
-      }
-      e.piece.count = e.piece.maxCount;
-    }
-  }
-
-  // プレイヤーターン復帰
-  turn += 1;
-  cost = 3;
-  for (let r = 0; r < SIZE; r++) {
-    for (let c = 0; c < SIZE; c++) {
-      if (board[r][c] && board[r][c].team === 'player' && board[r][c].type !== 'castle') {
-        board[r][c].acted = false;
-      }
-    }
-  }
-
-  playSound(180, 0.12, 'square');
-  setInfo(logs.length > 0 ? `敵ターン：${logs.join(' / ')}` : '敵のカウントが進みました。あなたのターンです。');
-  checkWinLose();
-  render();
-}
-
-function checkWinLose() {
-  if (castleHp <= 0) {
-    castleHp = 0;
-    gameOver = true;
-    setInfo('💀 王城が陥落しました…「リセット」で再挑戦！');
-    return;
-  }
-  let enemyCount = 0;
-  for (let r = 0; r < SIZE; r++) {
-    for (let c = 0; c < SIZE; c++) {
-      if (board[r][c] && board[r][c].team === 'enemy') enemyCount++;
-    }
-  }
-  if (enemyCount === 0) {
-    gameOver = true;
-    setInfo('🎉 勝利！敵をすべて撃破しました！（リセットで再戦できます）');
-    playSound(880, 0.25, 'sine');
-  }
-}
-
-function render() {
-  document.getElementById('hp').textContent = castleHp;
-  document.getElementById('cost').textContent = cost;
-  document.getElementById('turn').textContent = turn;
-
-  const boardEl = document.getElementById('board');
-  boardEl.innerHTML = '';
-
-  for (let r = 0; r < SIZE; r++) {
-    for (let c = 0; c < SIZE; c++) {
-      const cell = document.createElement('div');
-      cell.className = 'cell';
-      if (selected && selected.r === r && selected.c === c) cell.classList.add('selected');
-
-      const isMovable = movableCells.some(m => m.r === r && m.c === c);
-      if (isMovable) {
-        if (board[r][c] && board[r][c].team === 'enemy') cell.classList.add('attackable');
-        else cell.classList.add('movable');
-      }
-
-      const p = board[r][c];
-      if (p) {
-        const pEl = document.createElement('div');
-        pEl.className = `piece ${p.team === 'player' ? (p.type === 'castle' ? 'castle' : 'player') : 'enemy'}`;
-        if (p.team === 'player' && p.type !== 'castle' && p.acted) pEl.classList.add('acted');
-
-        const nameEl = document.createElement('div');
-        nameEl.className = 'piece-name';
-        nameEl.textContent = p.name;
-        pEl.appendChild(nameEl);
-
-        if (p.team === 'enemy') {
-          const sub = document.createElement('div');
-          sub.className = 'piece-sub';
-          sub.textContent = p.type === 'grunt' ? '↓歩' : '↓射';
-          pEl.appendChild(sub);
-
-          const badge = document.createElement('div');
-          badge.className = `badge-count ${p.count === 1 ? 'urgent' : ''}`;
-          badge.textContent = p.count;
-          cell.appendChild(badge);
-        } else if (p.type !== 'castle') {
-          const cBadge = document.createElement('div');
-          cBadge.className = 'badge-cost';
-          cBadge.textContent = p.cost;
-          cell.appendChild(cBadge);
-        }
-
-        cell.appendChild(pEl);
-      }
-
-      cell.onclick = () => onCellClick(r, c);
-      boardEl.appendChild(cell);
-    }
-  }
-}
-
-initGame();
-</script>
-</body>
-</html>
-
