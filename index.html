@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>将棋ローグライク 試作品 v0.1</title>
+<style>
+  :root {
+    --bg: #1e1b18;
+    --panel: #2c2621;
+    --board-bg: #dcb376;
+    --board-line: #6b4c2a;
+    --text: #f5efe6;
+    --accent: #e09f3e;
+    --danger: #d94e4e;
+    --heal: #4caf50;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 12px;
+    background: var(--bg); color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh;
+  }
+  .header {
+    width: 100%; max-width: 380px;
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--panel); padding: 10px 14px; border-radius: 10px;
+    margin-bottom: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .stat { font-size: 14px; font-weight: bold; }
+  .hp { color: #ff8a80; }
+  .cost { color: #ffd54f; font-size: 16px; }
+  .turn { color: #b0bec5; font-size: 13px; }
+
+  .info-bar {
+    width: 100%; max-width: 380px; min-height: 44px;
+    background: var(--panel); padding: 8px 12px; border-radius: 8px;
+    margin-bottom: 10px; font-size: 13px; line-height: 1.4;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+  }
+
+  .board {
+    width: 100%; max-width: 360px; aspect-ratio: 1 / 1;
+    display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr);
+    background: var(--board-bg);
+    border: 4px solid var(--board-line); border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+  }
+  .cell {
+    border: 1px solid var(--board-line);
+    position: relative; display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .cell.selected { background: rgba(255, 235, 59, 0.45); }
+  .cell.movable::after {
+    content: ""; width: 32%; height: 32%; border-radius: 50%;
+    background: rgba(76, 175, 80, 0.7); position: absolute; pointer-events: none;
+  }
+  .cell.attackable { background: rgba(217, 78, 78, 0.35); }
+  .cell.attackable::after {
+    content: ""; width: 84%; height: 84%; border: 3px solid var(--danger);
+    border-radius: 6px; position: absolute; pointer-events: none;
+  }
+
+  .piece {
+    width: 82%; height: 86%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: bold; position: relative; border-radius: 4px;
+    transition: transform 0.12s;
+  }
+  .piece.player {
+    background: #f6e3ba; color: #222;
+    border: 2px solid #8c6239; border-bottom-width: 4px;
+    clip-path: polygon(50% 0%, 92% 18%, 100% 100%, 0% 100%, 8% 18%);
+  }
+  .piece.castle {
+    background: #ffe082; color: #5d4037;
+    border: 2px solid #bf360c; border-radius: 6px; clip-path: none;
+  }
+  .piece.enemy {
+    background: #3e2723; color: #ffccbc;
+    border: 2px solid #d84315; border-top-width: 4px;
+    clip-path: polygon(0% 0%, 100% 0%, 92% 82%, 50% 100%, 8% 82%);
+  }
+  .piece.acted { opacity: 0.48; filter: grayscale(40%); }
+
+  .piece-name { font-size: 20px; line-height: 1; margin-top: 2px; }
+  .piece-sub { font-size: 9px; margin-top: 2px; opacity: 0.9; }
+  .piece.enemy .piece-name { margin-top: -2px; }
+
+  .badge-count {
+    position: absolute; top: 2px; right: 2px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #455a64; color: #fff; font-size: 11px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    border: 1.5px solid #fff; z-index: 2;
+  }
+  .badge-count.urgent { background: var(--danger); animation: pulse 1s infinite; }
+
+  .badge-cost {
+    position: absolute; bottom: 2px; left: 2px;
+    width: 17px; height: 17px; border-radius: 50%;
+    background: #1565c0; color: #fff; font-size: 10px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 2;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.18); }
+  }
+
+  .controls {
+    width: 100%; max-width: 360px; margin-top: 14px;
+    display: flex; gap: 10px;
+  }
+  button {
+    flex: 1; padding: 13px; border: none; border-radius: 8px;
+    font-size: 15px; font-weight: bold; cursor: pointer;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.35);
+  }
+  button:active { transform: translateY(2px); box-shadow: none; }
+  .btn-end { background: var(--accent); color: #1e1b18; }
+  .btn-reset { background: #546e7a; color: #fff; flex: 0.45; }
+
+  .legend {
+    width: 100%; max-width: 360px; margin-top: 12px;
+    font-size: 11px; color: #bdbdbd; line-height: 1.5;
+    background: rgba(255,255,255,0.04); padding: 8px 10px; border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="stat hp">🏯 王城HP: <span id="hp">20</span>/20</div>
+  <div class="stat cost">⚡ コスト: <span id="cost">3</span>/3</div>
+  <div class="stat turn">Turn <span id="turn">1</span></div>
+</div>
+
+<div class="info-bar" id="info">味方の駒をタップして動かしてください</div>
+
+<div class="board" id="board"></div>
+
+<div class="controls">
+  <button class="btn-end" id="btnEnd" onclick="endPlayerTurn()">ターン終了（敵の番へ）</button>
+  <button class="btn-reset" onclick="initGame()">リセット</button>
+</div>
+
+<div class="legend">
+  <b>味方：</b> 歩(ｺｽﾄ1) / 癒(ｺｽﾄ1・撃破で王城+2) / 銀(ｺｽﾄ1・敵を1ﾏｽ押出) / 角(ｺｽﾄ2)<br>
+  <b>敵：</b> 兵(ｶｳﾝﾄ1・前進/最下段で王城3ﾀﾞﾒ) / 弓(ｶｳﾝﾄ2・縦一直線に4ﾀﾞﾒ)
+</div>
+
+<script>
+const SIZE = 5;
+let board = [];
+let castleHp = 20;
+let cost = 3;
+let turn = 1;
+let selected = null; // {r, c}
+let movableCells = [];
+let gameOver = false;
+
+// 簡易効果音（Web Audio API）
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(freq, duration = 0.08, type = 'triangle') {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + duration);
+}
+
+function initGame() {
+  board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  castleHp = 20;
+  cost = 3;
+  turn = 1;
+  selected = null;
+  movableCells = [];
+  gameOver = false;
+
+  // 味方配置（5×5：4段目に歩、5段目中央に王城＋テスト用の銀・角）
+  for (let c = 0; c < SIZE; c++) {
+    board[3][c] = {
+      team: 'player', type: c === 2 ? 'heal_pawn' : 'pawn',
+      name: c === 2 ? '癒' : '歩', cost: 1, acted: false
+    };
+  }
+  board[4][1] = { team: 'player', type: 'silver', name: '銀', cost: 1, acted: false };
+  board[4][2] = { team: 'player', type: 'castle', name: '城', cost: 0, acted: true };
+  board[4][3] = { team: 'player', type: 'bishop', name: '角', cost: 2, acted: false };
+
+  // 敵配置（カウントダウン制）
+  board[0][1] = { team: 'enemy', type: 'archer', name: '弓', maxCount: 2, count: 2, dmg: 4 };
+  board[0][3] = { team: 'enemy', type: 'archer', name: '弓', maxCount: 2, count: 2, dmg: 4 };
+  board[1][0] = { team: 'enemy', type: 'grunt', name: '兵', maxCount: 1, count: 1, dmg: 3 };
+  board[1][2] = { team: 'enemy', type: 'grunt', name: '兵', maxCount: 1, count: 1, dmg: 3 };
+  board[1][4] = { team: 'enemy', type: 'grunt', name: '兵', maxCount: 1, count: 1, dmg: 3 };
+
+  setInfo('味方の駒をタップして動かしてください（1ターンコスト3）');
+  render();
+}
+
+function setInfo(msg) {
+  document.getElementById('info').textContent = msg;
+}
+
+function getMoves(r, c, piece) {
+  const moves = [];
+  const inBounds = (nr, nc) => nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE;
+  const addStep = (dr, dc) => {
+    const nr = r + dr, nc = c + dc;
+    if (!inBounds(nr, nc)) return;
+    const target = board[nr][nc];
+    if (!target || target.team === 'enemy') moves.push({ r: nr, c: nc });
+  };
+
+  if (piece.type === 'pawn' || piece.type === 'heal_pawn') {
+    addStep(-1, 0);
+  } else if (piece.type === 'silver') {
+    [[-1,0],[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr, dc]) => addStep(dr, dc));
+  } else if (piece.type === 'bishop') {
+    [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([dr, dc]) => {
+      let nr = r + dr, nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const target = board[nr][nc];
+        if (!target) {
+          moves.push({ r: nr, c: nc });
+        } else {
+          if (target.team === 'enemy') moves.push({ r: nr, c: nc });
+          break;
+        }
+        nr += dr; nc += dc;
+      }
+    });
+  }
+  return moves;
+}
+
+function onCellClick(r, c) {
+  if (gameOver) return;
+  const clicked = board[r][c];
+
+  // 移動先をタップした場合
+  if (selected && movableCells.some(m => m.r === r && m.c === c)) {
+    executePlayerMove(selected.r, selected.c, r, c);
+    return;
+  }
+
+  // 味方駒を選択した場合
+  if (clicked && clicked.team === 'player') {
+    if (clicked.type === 'castle') {
+      setInfo('王城は動かせません。敵から守り抜きましょう！');
+      selected = null; movableCells = []; render(); return;
+    }
+    if (clicked.acted) {
+      setInfo(`この「${clicked.name}」はこのターンすでに動かしました。`);
+      selected = null; movableCells = []; render(); return;
+    }
+    if (cost < clicked.cost) {
+      setInfo(`コストが足りません（必要: ${clicked.cost} / 残り: ${cost}）`);
+      selected = null; movableCells = []; render(); return;
+    }
+    selected = { r, c };
+    movableCells = getMoves(r, c, clicked);
+    setInfo(`「${clicked.name}」を選択中（コスト${clicked.cost}）。緑のマスへ移動できます。`);
+    playSound(520, 0.05);
+    render();
+    return;
+  }
+
+  // 敵駒をタップして情報確認
+  if (clicked && clicked.team === 'enemy') {
+    const intent = clicked.type === 'grunt'
+      ? `前へ1マス前進（最下段で王城に${clicked.dmg}ダメ）`
+      : `縦一直線に射撃（先頭の駒か王城に${clicked.dmg}ダメ）`;
+    setInfo(`敵「${clicked.name}」残りカウント${clicked.count}：${intent}`);
+    selected = null; movableCells = []; render(); return;
+  }
+
+  selected = null; movableCells = []; render();
+}
+
+function executePlayerMove(fr, fc, tr, tc) {
+  const piece = board[fr][fc];
+  const target = board[tr][tc];
+
+  cost -= piece.cost;
+  piece.acted = true;
+
+  let msg = `「${piece.name}」を動かしました。`;
+
+  if (target && target.team === 'enemy') {
+    // 銀将のノックバック効果（後ろに空きがあれば押し出し、盤外なら即撃破）
+    if (piece.type === 'silver') {
+      const pushR = tr - 1;
+      if (pushR < 0) {
+        board[tr][tc] = piece;
+        board[fr][fc] = null;
+        msg = `「銀」の押し出しで敵「${target.name}」を盤外へ吹き飛ばした！`;
+        playSound(240, 0.14, 'sawtooth');
+      } else if (!board[pushR][tc]) {
+        board[pushR][tc] = target;
+        board[tr][tc] = piece;
+        board[fr][fc] = null;
+        msg = `「銀」が敵「${target.name}」を後ろへ1マス押し出した！`;
+        playSound(300, 0.1, 'square');
+      } else {
+        board[tr][tc] = piece;
+        board[fr][fc] = null;
+        msg = `「銀」で敵「${target.name}」を撃破！`;
+        playSound(220, 0.12, 'sawtooth');
+      }
+    } else {
+      board[tr][tc] = piece;
+      board[fr][fc] = null;
+      msg = `「${piece.name}」で敵「${target.name}」を撃破！`;
+      if (piece.type === 'heal_pawn') {
+        castleHp = Math.min(20, castleHp + 2);
+        msg += ' 王城HPが2回復！';
+        playSound(680, 0.15, 'sine');
+      } else {
+        playSound(220, 0.12, 'sawtooth');
+      }
+    }
+  } else {
+    board[tr][tc] = piece;
+    board[fr][fc] = null;
+    playSound(400, 0.06);
+  }
+
+  selected = null;
+  movableCells = [];
+  setInfo(msg);
+  checkWinLose();
+  render();
+}
+
+function endPlayerTurn() {
+  if (gameOver) return;
+  selected = null;
+  movableCells = [];
+
+  // 敵リストを下の行から順に取得（前進時にぶつかりにくくするため）
+  const enemies = [];
+  for (let r = SIZE - 1; r >= 0; r--) {
+    for (let c = 0; c < SIZE; c++) {
+      if (board[r][c] && board[r][c].team === 'enemy') {
+        enemies.push({ r, c, piece: board[r][c] });
+      }
+    }
+  }
+
+  let logs = [];
+  for (const e of enemies) {
+    // すでに移動等で消えていないか確認
+    if (board[e.r][e.c] !== e.piece) continue;
+    e.piece.count -= 1;
+
+    if (e.piece.count <= 0) {
+      if (e.piece.type === 'grunt') {
+        const nr = e.r + 1;
+        if (nr >= SIZE) {
+          castleHp -= e.piece.dmg;
+          logs.push(`兵が王城に${e.piece.dmg}ダメージ！`);
+        } else if (!board[nr][e.c]) {
+          board[nr][e.c] = e.piece;
+          board[e.r][e.c] = null;
+          logs.push(`兵が前進`);
+        } else if (board[nr][e.c].team === 'player') {
+          if (board[nr][e.c].type === 'castle') {
+            castleHp -= e.piece.dmg;
+            logs.push(`兵が王城に${e.piece.dmg}ダメージ！`);
+          } else {
+            logs.push(`兵が味方「${board[nr][e.c].name}」を撃破！`);
+            board[nr][e.c] = e.piece;
+            board[e.r][e.c] = null;
+          }
+        }
+      } else if (e.piece.type === 'archer') {
+        let hit = false;
+        for (let rr = e.r + 1; rr < SIZE; rr++) {
+          const target = board[rr][e.c];
+          if (target && target.team === 'player') {
+            if (target.type === 'castle') {
+              castleHp -= e.piece.dmg;
+              logs.push(`弓が王城に${e.piece.dmg}ダメージ！`);
+            } else {
+              logs.push(`弓が味方「${target.name}」を射抜いた！`);
+              board[rr][e.c] = null;
+            }
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) {
+          castleHp -= e.piece.dmg;
+          logs.push(`弓が王城に${e.piece.dmg}ダメージ！`);
+        }
+      }
+      e.piece.count = e.piece.maxCount;
+    }
+  }
+
+  // プレイヤーターン復帰
+  turn += 1;
+  cost = 3;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (board[r][c] && board[r][c].team === 'player' && board[r][c].type !== 'castle') {
+        board[r][c].acted = false;
+      }
+    }
+  }
+
+  playSound(180, 0.12, 'square');
+  setInfo(logs.length > 0 ? `敵ターン：${logs.join(' / ')}` : '敵のカウントが進みました。あなたのターンです。');
+  checkWinLose();
+  render();
+}
+
+function checkWinLose() {
+  if (castleHp <= 0) {
+    castleHp = 0;
+    gameOver = true;
+    setInfo('💀 王城が陥落しました…「リセット」で再挑戦！');
+    return;
+  }
+  let enemyCount = 0;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (board[r][c] && board[r][c].team === 'enemy') enemyCount++;
+    }
+  }
+  if (enemyCount === 0) {
+    gameOver = true;
+    setInfo('🎉 勝利！敵をすべて撃破しました！（リセットで再戦できます）');
+    playSound(880, 0.25, 'sine');
+  }
+}
+
+function render() {
+  document.getElementById('hp').textContent = castleHp;
+  document.getElementById('cost').textContent = cost;
+  document.getElementById('turn').textContent = turn;
+
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      if (selected && selected.r === r && selected.c === c) cell.classList.add('selected');
+
+      const isMovable = movableCells.some(m => m.r === r && m.c === c);
+      if (isMovable) {
+        if (board[r][c] && board[r][c].team === 'enemy') cell.classList.add('attackable');
+        else cell.classList.add('movable');
+      }
+
+      const p = board[r][c];
+      if (p) {
+        const pEl = document.createElement('div');
+        pEl.className = `piece ${p.team === 'player' ? (p.type === 'castle' ? 'castle' : 'player') : 'enemy'}`;
+        if (p.team === 'player' && p.type !== 'castle' && p.acted) pEl.classList.add('acted');
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'piece-name';
+        nameEl.textContent = p.name;
+        pEl.appendChild(nameEl);
+
+        if (p.team === 'enemy') {
+          const sub = document.createElement('div');
+          sub.className = 'piece-sub';
+          sub.textContent = p.type === 'grunt' ? '↓歩' : '↓射';
+          pEl.appendChild(sub);
+
+          const badge = document.createElement('div');
+          badge.className = `badge-count ${p.count === 1 ? 'urgent' : ''}`;
+          badge.textContent = p.count;
+          cell.appendChild(badge);
+        } else if (p.type !== 'castle') {
+          const cBadge = document.createElement('div');
+          cBadge.className = 'badge-cost';
+          cBadge.textContent = p.cost;
+          cell.appendChild(cBadge);
+        }
+
+        cell.appendChild(pEl);
+      }
+
+      cell.onclick = () => onCellClick(r, c);
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+initGame();
+</script>
+</body>
+</html>
